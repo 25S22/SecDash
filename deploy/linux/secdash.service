@@ -1,0 +1,23 @@
+# /etc/systemd/system/secdash.service      then:  systemctl daemon-reload && systemctl enable --now secdash
+# Keys and settings go in /etc/secdash.env (chmod 600), one NAME=value per line, e.g. SECDASH_CODE=..., GITHUB_TOKEN=...
+[Unit]
+Description=Secdash security dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=secdash
+WorkingDirectory=/opt/secdash
+EnvironmentFile=/etc/secdash.env
+Environment=SECDASH_OPEN_BROWSER=0 SECDASH_DATA_DIR=/var/lib/secdash
+ExecStart=/opt/secdash/.venv/bin/python run.py
+Restart=always
+RestartSec=5
+StateDirectory=secdash
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

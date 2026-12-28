@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a090d">
+<title>Secdash</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <span class="logo">◢ SECDASH</span>
+  <nav id="nav" aria-label="Pages">
+    <button data-page="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="9" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.8"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.8"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.8"/></svg><span>Dashboard</span></button>
+    <button data-page="graph" data-group="explore"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m15.6 8.4-2.1 5.1-5.1 2.1 2.1-5.1z"/></svg><span>Explore</span></button>
+    <button data-page="globe"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.9 5.2 3.9 8.5s-1.3 6.1-3.9 8.5c-2.6-2.4-3.9-5.2-3.9-8.5s1.3-6.1 3.9-8.5z"/></svg><span>Globe</span></button>
+    <button data-page="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><span>Search</span></button>
+  </nav>
+  <span class="live" id="live"><span id="lt">CONNECTING</span></span>
+  <span class="grow"></span>
+  <span class="quota" id="ghq"></span>
+  <span class="acts">
+  <button class="btn" id="mine" title="Only show items that match the keywords in config.py">My stack</button>
+  <button class="btn" id="keysbtn" title="Keyboard shortcuts" aria-label="Keyboard shortcuts">?</button>
+  <button class="btn" id="feedsbtn" title="Edit, switch off, add or import news feeds; mute words; restore hidden stories">Feeds</button>
+  <button class="btn" id="status" title="Sources, feeds, package database and AI">Status <span class="sdot" id="sdot"></span></button>
+  <button class="btn" id="brief">Brief</button>
+  <button class="btn" id="shutdown" hidden title="Shut the dashboard down">Shut down</button>
+  <button class="btn" id="refresh" title="Refresh every source now" aria-label="Refresh every source now">↻<span class="lbl"> Refresh</span></button>
+</span>
+  <div class="ap" id="accentpick">
+    <button type="button" id="accentbtn" aria-label="Choose colour scheme" title="Colour scheme" aria-haspopup="true" aria-expanded="false" aria-controls="accentmenu"><i class="sw" aria-hidden="true"></i></button>
+    <div class="apm" id="accentmenu" role="group" aria-label="Colour scheme" hidden>
+      <div class="hd">Colour scheme</div>
+      <button type="button" data-accent="violet" aria-pressed="false"><i class="sw" aria-hidden="true"></i>Violet</button>
+      <button type="button" data-accent="plum" aria-pressed="false"><i class="sw" aria-hidden="true"></i>Plum</button>
+      <button type="button" data-accent="graphite" aria-pressed="false"><i class="sw" aria-hidden="true"></i>Graphite</button>
+      <button type="button" data-accent="ember" aria-pressed="false"><i class="sw" aria-hidden="true"></i>Ember</button>
+      <button type="button" data-accent="jade" aria-pressed="false"><i class="sw" aria-hidden="true"></i>Jade</button>
+      <button type="button" data-accent="rose" aria-pressed="false"><i class="sw" aria-hidden="true"></i>Rose</button>
+    </div>
+  </div>
+  <button class="tt" id="themetoggle" type="button" aria-label="Switch to light theme" title="Switch to light theme">
+    <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6"/></svg>
+    <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.4 8.4 0 1 0 10.8 10.8z"/></svg>
+  </button>
+</header>
+<main id="main"><div class="empty">Loading live data…</div></main>
+<footer id="foot"></footer>
+<div class="toast" id="toast" role="status"></div>
+<div id="sdlg" role="dialog" aria-modal="true" aria-label="Status">
+  <div class="dbox wide">
+    <div class="drow"><b>Status</b><span class="sub mut">what is working, what is not</span><span class="grow"></span><button class="btn" id="scls">Close</button></div>
+    <div class="sbody" id="sbody"></div>
+  </div>
+</div>
+<div id="cdlg" role="dialog" aria-modal="true" aria-label="Ransomware case file">
+  <div class="dbox wide">
+    <div class="drow"><b>Case file</b><span class="sub mut">a ransomware claim: what is known about it and the group</span><span class="grow"></span><button class="btn" id="ccls">Close</button></div>
+    <div class="sbody" id="cbody"></div>
+  </div>
+</div>
+<div id="kdlg" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+  <div class="dbox">
+    <div class="drow"><b>Keyboard shortcuts</b><span class="grow"></span><button class="btn" id="kcls">Close</button></div>
+    <div class="kgrid">
+      <span><kbd>/</kbd></span><span>Focus the filter or search box</span>
+      <span><kbd>1</kbd>–<kbd>7</kbd>, <kbd>9</kbd></span><span>Dashboard, Globe, then inside Explore: Graph, Exploits &amp; repos, Threats, Packages, and Search; 9 is Companies</span>
+      <span><kbd>j</kbd> <kbd>k</kbd></span><span>Move down / up the list</span>
+      <span><kbd>o</kbd> or <kbd>Enter</kbd></span><span>Open or close the selected story</span>
+      <span><kbd>x</kbd></span><span>Hide the selected story (Undo appears)</span>
+      <span><kbd>r</kbd></span><span>Mark the selected story read or unread</span>
+      <span><kbd>p</kbd></span><span>Pin or unpin it for the team</span>
+      <span><kbd>e</kbd></span><span>Open the page of the first CVE or product it names</span>
+      <span><kbd>Esc</kbd></span><span>Close a dialog, or leave a box</span>
+      <span><kbd>?</kbd></span><span>Show this list</span>
+    </div>
+  </div>
+</div>
+<div id="fdlg" role="dialog" aria-modal="true" aria-label="Manage news feeds">
+  <div class="dbox wide xl">
+    <div class="drow"><b>Feeds</b><span class="sub mut" id="fsub"></span><span class="grow"></span><button class="btn" id="fcls">Close</button></div>
+    <div class="tabs" id="ftabs"></div>
+    <div class="sbody" id="fbody"></div>
+  </div>
+</div>
+<div id="dlg" role="dialog" aria-modal="true" aria-label="Threat brief">
+  <div class="dbox">
+    <div class="drow">
+      <b>Threat brief</b><span class="grow"></span>
+      <button class="btn primary" id="bai" hidden title="Gemini writes a short executive summary from today's public items (no team notes are sent)">AI summary</button>
+      <button class="btn" id="cmd">Copy Markdown</button>
+      <button class="btn" id="csl">Copy for Slack</button>
+      <a class="btn" href="/api/export?fmt=csv&amp;dl=1" download>CSV</a>
+      <a class="btn" href="/api/export?fmt=json&amp;dl=1" download>JSON</a>
+      <a class="btn" href="/api/export?fmt=md&amp;dl=1" download>.md</a>
+      <button class="btn" id="cls">Close</button>
+    </div>
+    <div id="bai-out"></div>
+    <textarea id="bt" readonly aria-label="Brief text"></textarea>
+  </div>
+</div>
+<script src="/static/vendor/d3.min.js"></script>
+<script src="/static/vendor/topojson-client.min.js"></script>
+<script src="/static/globe.js"></script>
+<script src="/static/intel.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

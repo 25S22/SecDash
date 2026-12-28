@@ -1,0 +1,13 @@
+.git
+.venv
+__pycache__
+*.pyc
+.secdash_state.json*
+secrets.bat
+secrets.env
+.env
+tests
+.secdash_pkgdb.sqlite*
+config_local.py
+.secdash_victims.sqlite*
+.secdash_watch.json*

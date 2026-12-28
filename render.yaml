@@ -1,0 +1,22 @@
+# Render Blueprint (free web service). Dashboard: New + > Blueprint > pick this repo > enter SECDASH_CODE > Deploy Blueprint.
+# Free instances: 512 MB RAM, 0.1 CPU, sleep after 15 minutes without traffic, no persistent disk, 750 instance hours a month.
+services:
+  - type: web
+    name: secdash
+    runtime: docker
+    plan: free
+    region: singapore              # closest to India. Others: oregon, ohio, virginia, frankfurt
+    healthCheckPath: /healthz
+    envVars:
+      - key: SECDASH_PUBLIC        # refuses to start unless SECDASH_CODE is 12+ characters
+        value: "1"
+      - key: SECDASH_HTTPS         # Render serves the site over HTTPS: Secure cookie + HSTS
+        value: "1"
+      - key: SECDASH_CODE          # asked for once while creating the Blueprint: use a long passphrase
+        sync: false
+      # Add later in Dashboard > secdash > Environment (all optional, see DEPLOY-RENDER.md for what each switches on):
+      #   SECDASH_REMOTE_KIND + SECDASH_REMOTE_URL + SECDASH_REMOTE_TOKEN (keeps your feed settings across sleeps and restarts: README "Keep the settings"),
+      #   GITHUB_TOKEN (recommended), ABUSECH_AUTH_KEY, RANSOMWARE_LIVE_API_KEY, GREYNOISE_API_KEY, NVD_API_KEY,
+      #   SOCKET_API_TOKEN + SOCKET_ORG, OSM_API_TOKEN, GEMINI_API_KEY, SECDASH_KEYWORDS, SECDASH_PACKAGES, SECDASH_WEBHOOK,
+      #   SECDASH_PKGDB=0 (no package database), SECDASH_AI_TRIAGE=0 (no background AI headline checks), SECDASH_AI_WEB=0 (summaries never use Google Search), SECDASH_FEEDS_OFF
+      # After the first login open /api/whoami and follow DEPLOY-RENDER.md step 5 to set SECDASH_TRUST_PROXY (3 on Render: you, Cloudflare, Render's internal address).

@@ -1,0 +1,10 @@
+name: Suggest a data source
+description: A feed, tracker or API SecDash should read
+labels: [new source, help wanted]
+body:
+  - type: input
+    attributes: {label: Name and link}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: What it adds, and its terms of use}
+    validations: {required: true}
