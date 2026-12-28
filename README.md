@@ -5,6 +5,7 @@
 **Open threat intelligence you can run on your own laptop.**
 
 News, exploited vulnerabilities, ransomware claims, breaches and indicators in one place. No accounts, no database server, no telemetry.
+
 !\[python](https://img.shields.io/badge/python-3.9%2B-7c4df0)
 !\[license](https://img.shields.io/badge/license-MIT-7c4df0)
 !\[PRs welcome](https://img.shields.io/badge/PRs-welcome-7c4df0)
