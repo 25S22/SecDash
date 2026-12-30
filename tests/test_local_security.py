@@ -165,9 +165,9 @@ www.sebi.gov.in www.schneier.com www.rbi.org.in www.ncsc.gov.uk www.moneycontrol
 www.helpnetsecurity.com www.exploit-db.com www.elastic.co www.darkreading.com www.bleepingcomputer.com viz.greynoise.io urlhaus-api.abuse.ch threatfox-api.abuse.ch therecord.media
 thecyberexpress.com services.nvd.nist.gov securitylab.github.com securityaffairs.com security.paloaltonetworks.com security.googleblog.com securelist.com research.checkpoint.com portswigger.net
 news.ycombinator.com localhost krebsonsecurity.com isc.sans.edu internetdb.shodan.io grahamcluley.com googleprojectzero.blogspot.com gitlab.com feodotracker.abuse.ch
-ciso.economictimes.indiatimes.com cert.europa.eu blog.talosintelligence.com blog.rapid7.com blog.qualys.com blog.cloudflare.com api.greynoise.io api-pro.ransomware.live 169.254.169.254 127.0.0.1 www.cve.org scorecard.dev www.google.com example.com www.w3.org""".split())
+ciso.economictimes.indiatimes.com cert.europa.eu blog.talosintelligence.com blog.rapid7.com blog.qualys.com blog.cloudflare.com api.greynoise.io api-pro.ransomware.live 169.254.169.254 127.0.0.1 www.cve.org scorecard.dev www.google.com example.com www.w3.org euvdservices.enisa.europa.eu euvd.enisa.europa.eu vendor.example""".split())
 found = {h.lower() for s in srcs.values() for h in re.findall(r"https?://([A-Za-z0-9._-]+)", s) if h.strip(".")}
-js = {h.lower() for f in ("app.js", "globe.js", "theme.js", "index.html", "app.css") for h in re.findall(r"https?://([A-Za-z0-9._-]+)", open(os.path.join(ROOT, "static", f), encoding="utf-8").read())}
+js = {h.lower() for f in ("app.js", "campaign.js", "globe.js", "theme.js", "index.html", "app.css") for h in re.findall(r"https?://([A-Za-z0-9._-]+)", open(os.path.join(ROOT, "static", f), encoding="utf-8").read())}
 check(not (found - HOSTS_OK), f"every address the program code can contact is on the reviewed list ({len(found)} found; unknown: {sorted(found - HOSTS_OK)}). A new, unreviewed address fails this test")
 check(not (js - HOSTS_OK), f"the page itself loads nothing from the internet (only links you click; unknown: {sorted(js - HOSTS_OK)})")
 html = open(os.path.join(ROOT, "static", "index.html"), encoding="utf-8").read()

@@ -46,7 +46,7 @@ Render deploys from a Git host or from a Docker image. It has no "upload a zip" 
 4. Render asks for **SECDASH_CODE**. Enter a long passphrase (16+ characters; four random words and a number is good). It is not case-sensitive. This is the only lock on the site.
 5. **Deploy Blueprint.** The first build takes several minutes (Logs tab). When the log says `Public mode: listening on port 10000` it is live.
 
-No Blueprint? **New +** → **Web Service** → pick the repo → Language **Docker** → Region **Singapore** → Instance type **Free** → Environment variables `SECDASH_PUBLIC=1`, `SECDASH_HTTPS=1`, `SECDASH_CODE=...` → under Advanced set **Health Check Path** `/healthz` → Create.
+No Blueprint? **New +** → **Web Service** → pick the repo → Language **Docker** → Region **Oregon** → Instance type **Free** → Environment variables `SECDASH_PUBLIC=1`, `SECDASH_HTTPS=1`, `SECDASH_CODE=...` → under Advanced set **Health Check Path** `/healthz` → Create.
 
 ## 3. Open it
 The address is at the top of the service page: `https://secdash-xxxx.onrender.com`. Enter the code. Data appears over the first minute or two (0.1 CPU is slow).

@@ -5,7 +5,7 @@ services:
     name: secdash
     runtime: docker
     plan: free
-    region: singapore              # closest to India. Others: oregon, ohio, virginia, frankfurt
+    region: oregon  # Others: singapore, ohio, virginia, frankfurt. Render cannot move a service that already exists.
     healthCheckPath: /healthz
     envVars:
       - key: SECDASH_PUBLIC        # refuses to start unless SECDASH_CODE is 12+ characters

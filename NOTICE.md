@@ -6,3 +6,4 @@
 - **D3** and **TopoJSON client**: ISC license, © Mike Bostock
 - **World map and country data** in `static/vendor/geo`: see `tools/` for how it is built
 - **RansomLook** data fetched at run time: CC BY 4.0, https://www.ransomlook.io
+- **ENISA EUVD**: vulnerability records from the European Union Vulnerability Database, operated by ENISA. Each row links back to its record; check ENISA's terms before redistributing. https://euvd.enisa.europa.eu

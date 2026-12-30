@@ -28,7 +28,7 @@ def edit(d, n, fn):
     p = os.path.join(d, n); b = open(p, "rb").read(); open(p, "wb").write(fn(b))
 
 # ───────── damage and tolerance ─────────
-d = fresh("ok"); r = run(d, "--verify"); check(r.returncode == 0 and "All 29 files" in r.stdout, "--verify: an untouched copy passes")
+d = fresh("ok"); r = run(d, "--verify"); check(r.returncode == 0 and "All 33 files" in r.stdout, "--verify: an untouched copy passes")
 d = fresh("crlf"); [edit(d, n, lambda b: b"\xef\xbb\xbf" + b.replace(b"\n", b"\r\n")) for n in ("secdash.py", "secdash_web.txt", "secdash_data.txt")]; r = run(d, "--verify")
 check(r.returncode == 0, "Windows line endings and a BOM (what Notepad adds) are fine")
 d = fresh("trail"); [edit(d, n, lambda b: re.sub(rb"[ \t]+\n", b"\n", b)) for n in ("secdash.py", "secdash_web.txt", "secdash_data.txt")]; check(run(d, "--verify").returncode == 0, "trailing spaces removed by an editor are fine")

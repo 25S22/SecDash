@@ -11,8 +11,8 @@ import hashlib, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHUNK = 3000
-PY = ["run.py", "ai.py", "config.py", "enrich.py", "rf.py", "geo.py", "pkgdb.py", "prefs.py", "remote.py", "actors.py", "attack.py", "benign.py", "intel.py", "victims.py", "companies.py", "config_local.example.py"]
-WEB = ["static/index.html", "static/app.css", "static/app.js", "static/globe.js", "static/intel.js", "static/theme.js", "static/vendor/topojson-client.min.js", "static/vendor/geo/countries.json", "static/vendor/geo/actors.json", "static/vendor/benign/benign.json"]
+PY = ["run.py", "ai.py", "config.py", "enrich.py", "rf.py", "geo.py", "pkgdb.py", "prefs.py", "remote.py", "actors.py", "attack.py", "benign.py", "intel.py", "relevance.py", "extract.py", "correlate.py", "victims.py", "companies.py", "config_local.example.py"]
+WEB = ["static/index.html", "static/app.css", "static/app.js", "static/globe.js", "static/intel.js", "static/campaign.js", "static/theme.js", "static/vendor/topojson-client.min.js", "static/vendor/geo/countries.json", "static/vendor/geo/actors.json", "static/vendor/benign/benign.json"]
 DATA = ["static/vendor/d3.min.js", "static/vendor/attack/attack.json"]
 MAPS = ["static/vendor/geo/world-110m.json"]   # rides with the program files: it only balances the three files at about the same size
 BAD = re.compile("[\r\x0b\x0c\x85\u2028\u2029\x00]")

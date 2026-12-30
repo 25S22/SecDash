@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
+from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse, urlsplit
 
 try:
     import certifi, feedparser, requests
@@ -20,13 +20,14 @@ except ImportError as e:
 import config as C
 import actors, ai, attack, geo, intel, pkgdb
 import companies as CO, victims as VC
+import correlate as CR, extract as EX, relevance as RL
 import enrich as EN, rf as RFM
 import prefs as PF
 import remote as RM
 import signal
 import traceback
 
-VERSION = "3.19.0"
+VERSION = "3.20.0"
 UA = f"secdash/{VERSION} (+self-hosted dashboard)"
 BASE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(BASE, "static")
@@ -106,13 +107,14 @@ def request(url, headers=None, data=None, params=None, timeout=40, cap=40_000_00
     finally:
         r.close()
 
-def request_checked(url, headers=None, timeout=25, cap=8_000_000):
+def request_checked(url, headers=None, timeout=25, cap=8_000_000, session=None, private=None, deadline=0):
     """GET for an address a PERSON typed into the Feeds manager. The server fetches it, so every hop (the address itself and each redirect) must point at the public
     internet: otherwise a feed address such as http://169.254.169.254/ or a redirect to http://localhost:8080/ would turn this dashboard into a way into the network it runs on."""
+    stop = time.time() + deadline if deadline else 0
     for _ in range(5):
-        PF.check_url(url, getattr(C, "FEEDS_ALLOW_PRIVATE", False))
+        PF.check_url(url, getattr(C, "FEEDS_ALLOW_PRIVATE", False) if private is None else private)
         try:
-            r = SESSION.get(url, headers=headers, timeout=timeout, stream=True, allow_redirects=False)
+            r = (session or SESSION).get(url, headers=headers, timeout=timeout, stream=True, allow_redirects=False)
         except requests.RequestException as e:
             raise ConnectionError(f"{type(e).__name__}: {str(e)[:100]}") from None
         try:
@@ -123,6 +125,7 @@ def request_checked(url, headers=None, timeout=25, cap=8_000_000):
                 for chunk in r.iter_content(1 << 16):
                     body += chunk
                     if len(body) > cap: raise ValueError("response too large")
+                    if stop and time.time() > stop: raise ValueError("the site is answering too slowly")
             if r.status_code >= 400: raise HTTPFail(r.status_code, bytes(body), r.headers)
             return r.status_code, r.headers, bytes(body)
         finally:
@@ -477,6 +480,42 @@ def ghsa_item(a, sev=None):
     return mk("exploit", "GitHub Advisory", "adv", f'{a["ghsa_id"]}: {a["summary"]}', a["html_url"], ts(a["published_at"]),
               f"{sev.upper()} · {pk}", cves_raw=a.get("cve_id") or "", sev=sev)
 
+# ENISA's EU Vulnerability Database: public, no key. A second opinion on what is exploited, and vendor flaws rated critical that package advisories do not cover.
+EUVD_API = "https://euvdservices.enisa.europa.eu/api/search"
+
+def euvd_date(s):
+    """'Dec 9, 2026, 12:00:00 AM' -> seconds (read as UTC)."""
+    try: return int(datetime.strptime(str(s).strip(), "%b %d, %Y, %I:%M:%S %p").replace(tzinfo=timezone.utc).timestamp())
+    except ValueError: return 0
+
+def euvd_item(x, kind):
+    """One EUVD record. None when it has no id, or (for a new entry) no publication date."""
+    eid = str(x.get("id") or "")
+    if not re.fullmatch(r"EUVD-\d{4}-\d{1,9}", eid): return None
+    cves = [a.strip().upper() for a in str(x.get("aliases") or "").split("\n") if CVE_RE.fullmatch(a.strip())]
+    when = euvd_date(x.get("exploitedSince") if kind == "itw" else x.get("datePublished")) or euvd_date(x.get("datePublished"))
+    if not when: return None
+    names = []
+    for v in x.get("enisaIdVendor") or []:
+        n = str(((v or {}).get("vendor") or {}).get("name") or "")[:40] if isinstance(v, dict) else ""
+        if n and n.lower() != "n/a" and n not in names: names.append(n)
+    desc = str(x.get("description") or "")
+    score, epss_ = x.get("baseScore"), x.get("epss")
+    score = score if isinstance(score, (int, float)) and 0 <= score <= 10 else None
+    head = (cves[0] if cves else eid) + ": " + (", ".join(names[:2]) + " · " if names else "")
+    return mk("exploit", "ENISA EUVD", kind, head + clean(desc, 140), "https://euvd.enisa.europa.eu/vulnerability/" + eid, when, desc,
+              cves_raw=" ".join(cves), cvss=score, epss=epss_ if isinstance(epss_, (int, float)) and 0 <= epss_ <= 100 else None, euvd=eid)
+
+def euvd():
+    used = jget(EUVD_API, params={"exploited": "true", "size": 100}, cap=8_000_000).get("items") or []
+    since = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 7 * 86400))
+    crit = jget(EUVD_API, params={"fromScore": 9, "toScore": 10, "fromDate": since, "size": 100}, cap=8_000_000).get("items") or []
+    newest = lambda rows, kind, n: sorted(filter(None, (euvd_item(x, kind) for x in rows if isinstance(x, dict))), key=lambda i: -i["ts"])[:n]
+    a, b = newest(used, "itw", 40), newest(crit, "adv", 30)
+    have = {c for i in a for c in i["cves"]}
+    b = [i for i in b if not have & set(i["cves"])]   # already listed as exploited
+    return a + b, f"{len(a)} exploited · {len(b)} new critical"
+
 def feodo():
     d = jget("https://feodotracker.abuse.ch/downloads/ipblocklist.json")
     d = d if isinstance(d, list) else next((v for v in d.values() if isinstance(v, list)), [])
@@ -627,6 +666,7 @@ SOURCES = [("news", "News feeds", feeds, 0), ("news", "Hacker News", hn, 0),
            ("exploits", "CISA KEV", kev, 0), ("exploits", "Exploit-DB", edb, 120), ("exploits", "Metasploit", msf, 120),
            ("exploits", "Nuclei templates", nuclei, 360), ("exploits", "Sigma rules", sigma, 360),
            ("exploits", "GitHub PoCs", ghpoc, 0), ("exploits", "GitHub advisories", ghsa, 0), ("exploits", "EPSS scores", epss, 0),
+           ("exploits", "ENISA EUVD", euvd, 30),
            ("github", "GitHub rising", rising, 0), ("github", "GitHub trending", trending, 0), ("github", "GitHub active", active, 0),
            ("threats", "Feodo C2", feodo, 0), ("threats", "ThreatFox", threatfox, 0), ("threats", "URLhaus", urlhaus, 0),
            ("threats", "RansomLook", ransomlook, 15), ("threats", "Ransomware history", ransom_history, 60),
@@ -654,20 +694,21 @@ def norm_title(t): return re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()[:70]
 FIN_Q = re.compile(r"(?<![\w-])(?:" + C.FINANCE_TERMS + "|" + C.NBFC_TERMS + r"|rbi|sebi|npci|upi)(?![\w-])", re.I)
 
 def s_local(q):
-    """Live feeds. A headline must contain every word (as a word, not inside another word); title matches rank above description matches;
-    the same story from several outlets is shown once; general finance headlines only appear when the search itself is about finance."""
-    tk, out = toks(q), []
+    """Live feeds. A headline must contain every word (as a word, not inside another word); relevance.py ranks what is found, so a headline about
+    the thing comes before a passing mention; the same story from several outlets is shown once; general finance headlines only appear when the search itself is about finance."""
+    rq = RL.parse(q)
+    tk, out = toks(rq.text), []
     fin_q = bool(FIN_Q.search(q))
-    phrase = _trx(" ".join(tk)) if len(tk) > 1 else None
     with LOCK:
         for items in ITEMS.values():
             for it in items:
                 if it["sec"] == "news" and (it.get("hide") or it.get("junk") or (not it.get("sx", True) and not fin_q)): continue
                 title = it["title"].lower()
-                if match(title, tk): sc = 3 if (phrase and phrase.search(title)) or len(tk) == 1 else 2
-                elif match(f'{title} {it["desc"].lower()} {" ".join(it["cves"]).lower()} {it["src"].lower()} {" ".join(it.get("techs", []))}', tk): sc = 1
-                else: continue
-                d = dict(it); d["m"] = dict(it["m"], rel=sc); out.append(d)
+                hay = f'{title} {it["desc"].lower()} {" ".join(it["cves"]).lower()} {it["src"].lower()} {" ".join(it.get("techs", []))}'
+                if not (match(title, tk) or match(hay, tk)): continue
+                sc, why = RL.level(rq, title, hay, it["cves"])
+                if not sc: continue
+                d = dict(it); d["m"] = dict(it["m"], rel=sc, relwhy=why); out.append(d)
     out.sort(key=lambda i: (-i["m"]["rel"], -i.get("p", 0), -i["ts"]))
     seen, uniq = set(), []
     for i in out:
@@ -970,11 +1011,13 @@ SEARCH_SOURCES = [("Live feeds", s_local), ("Web news", s_webnews), ("Ransomware
 def run_source(name, fn, q):
     t0 = time.time()
     try:
-        res = fn(q)
+        rq = RL.parse(q)   # "quoted phrases" and -excluded words are applied here; the source is asked for the plain words
+        res = fn(q if fn is s_local else rq.text or q)
         items, msg = res[0], res[1]
         extra = res[2] if len(res) > 2 else {}
         ncut = time.time() - C.SEARCH_NEWS_DAYS * 86400   # search never returns NEWS older than a month, whatever the source: older questions are for Gemini
         items = [i if "flags" in i else enrich(i) for i in items if not (i.get("sec") == "news" and i["ts"] < ncut)]
+        items = RL.apply(rq, items, CYB_RE)
         return {"source": name, "ok": 1, "msg": msg, "items": items, "ms": int((time.time() - t0) * 1000), **extra}
     except Skip as e:
         return {"source": name, "ok": 2, "msg": str(e), "items": []}
@@ -2005,6 +2048,35 @@ def feed_stats(shown, muted):
             for a in i["m"].get("also") or []: row(a["src"])[3] += 1
     return st
 
+SRC_ORDER = ("CISA KEV", "ENISA EUVD", "Exploit-DB", "Metasploit", "GitHub Advisory", "OSV", "GitHub PoC", "NVD")
+
+def merge_exploits(rows):
+    """Rows on the same tab about the same single CVE, from DIFFERENT sources, become one row; the other sources are listed under it (m.also), with their links.
+    Two entries from one source (two exploits for a CVE) stay two rows, and a row naming several CVEs is never merged. The originals are not changed."""
+    groups, order = {}, []
+    for it in rows:
+        k = (it["kind"], it["cves"][0]) if len(it["cves"]) == 1 else ("", it["id"])
+        if k not in groups: order.append(k)
+        groups.setdefault(k, []).append(it)
+    out = []
+    for k in order:
+        g = sorted(groups[k], key=lambda i: (SRC_ORDER.index(i["src"]) if i["src"] in SRC_ORDER else len(SRC_ORDER), -i["ts"]))
+        head, rest = g[0], g[1:]
+        others = [i for i in rest if i["src"] != head["src"]]
+        out += [i for i in rest if i["src"] == head["src"]]
+        if not others:
+            out.append(head); continue
+        m = dict(head["m"], also=[{"src": i["src"], "url": i["url"], "title": i["title"]} for i in others][:8])
+        for i in others:
+            for f in ("epss", "ransom", "due", "cvss", "sev"):
+                if i["m"].get(f) and not m.get(f): m[f] = i["m"][f]
+        d = dict(head, m=m, mine=any(i.get("mine") for i in g), flags=list(dict.fromkeys(f for i in g for f in i.get("flags", []))))
+        if "p" in head:   # score the joined row, so that what one feed knows (ransomware, EPSS) counts for the row as a whole
+            d["p"] = priority(d); d["tier"], d["why"] = tiering(d); d["ev"] = evidence(d); d["t0"] = tiering(d, True)[0]
+        out.append(d)
+    out.sort(key=lambda i: -i["ts"])
+    return out
+
 def publish():
     with LOCK:
         now, news, ex, repos, kinds = time.time(), [], [], {}, {}
@@ -2061,7 +2133,7 @@ def publish():
                       for c, v in mentions.items() if len(v["src"]) >= 2 or (c in KEV_IDS or c in MSF_IDS)),
                      key=lambda h: (h["kev"], h["n"], h["msf"]), reverse=True)[:14]
         payload = {"v": STATE["v"] + 1, "now": int(now), "run_start": RUN_START, "first_run": FIRST_RUN,
-                   "status": STATUS, "hot": hot, "news": news, "exploits": ex[:250],
+                   "status": STATUS, "hot": hot, "news": news, "exploits": merge_exploits(ex)[:300],
                    "sectors": [[sid, label] for sid, label, _ in SECTORS], "feeds": dict(FEED_HEALTH),
                    "ai": {"on": bool(GEM), "checked": len(AI_V), "hidden": sum(1 for i in news_all if i["hide"]), "unjudged": sum(1 for i in news_all if i.get("skip")), "scored": sum(1 for i in news_all if i.get("ai")), "queue": AI_STAT["queue"], "error": AI_STAT["err"],
                           "gate": gate_on(), "hours": int(C.GEMINI.get("gate_hours", 168)), "waiting": waiting, "min": int(C.GEMINI.get("gate_min_score", 20)), "kept": sum(1 for i in news_all if not i["hide"] and not i.get("dup") and not i.get("tr")),
@@ -2160,9 +2232,11 @@ def ai_triage_loop():
         time.sleep(ai_triage_pass())
 
 def ai_pick(parts, n=40):
-    """The results worth sending to the model: highest priority first, the same story once."""
+    """The results worth sending to the model: highest priority first, the same story once. Loose matches are left out unless there is little else."""
     pool = [i for p in parts for i in p.get("items", [])]
-    pool.sort(key=lambda i: (-i.get("p", 0), -i["ts"]))
+    solid = [i for i in pool if (i.get("m") or {}).get("rel", 2) > 1]
+    if len(solid) >= 8: pool = solid
+    pool.sort(key=lambda i: (-(i.get("m") or {}).get("rel", 2), -i.get("p", 0), -i["ts"]))
     seen, out = set(), []
     for it in pool:
         k = norm_title(it["title"])
@@ -2340,6 +2414,77 @@ def ransom_case(item):
         case["sections"].insert(0, v)
     return case
 
+# ───────────── campaign trace and report indicators (correlate.py, extract.py) ─────────────
+CAMPAIGN_CACHE, CAMPAIGNRATE, EXTRACTRATE = TTLCache(maxsize=64, ttl=600), {}, {}
+REPORT_HTTP = requests.Session()   # no retries: a page someone pasted must not be able to keep a request waiting with Retry-After
+REPORT_HTTP.headers["User-Agent"] = UA
+REPORT_HTTP.verify = SESSION.verify
+MAX_URLS, REPORT_CAP = 6, 4_000_000
+
+def campaign_for(q):
+    """A name or a CVE -> CVEs that headlines name with it, reports to read, and indicators the platforms have for them."""
+    key = q.lower()
+    with INTEL_LOCK:
+        if key in CAMPAIGN_CACHE: return CAMPAIGN_CACHE[key]
+    items, notes = IntelCtx().items(), []
+    with ThreadPoolExecutor(2) as pool:
+        for r in pool.map(lambda s: run_source(s[0], s[1], q), (("Live feeds", s_local), ("Web news", s_webnews))):
+            items += [i for i in r["items"] if (i.get("m") or {}).get("rel", 3) > 1]
+            if r["ok"] == 0: notes.append(f'{r["source"]} did not answer, so this may be incomplete.')
+    c = CR.campaign(q, items)
+    rows = []
+    if not c["cve"]:
+        try: rows = [r for r in (CR.ioc_row(x) for x in intel_for(c["q"])["iocs"]) if r]
+        except Exception: notes.append("Indicators labelled with this name could not be looked up.")
+    more, extra = CR.platform_iocs(IntelCtx(), [x["id"] for x in c["cves"] if x["sel"]], bool(c["cve"]))
+    have = {(r["t"], r["v"].lower()) for r in rows}
+    for r in more:
+        if (r["t"], r["v"].lower()) not in have:
+            have.add((r["t"], r["v"].lower())); rows.append(r)
+    c["iocs"] = rows[:300]
+    c["notes"] += notes + extra
+    if not notes:   # a half answer is not worth remembering
+        with INTEL_LOCK: CAMPAIGN_CACHE[key] = c
+    return c
+
+def fetch_report(url):
+    """One page a person asked to have read. https and the public internet only (every redirect too); web pages and plain text only. Returns (text, is_plain)."""
+    if not url.lower().startswith("https://"): raise ValueError("only https:// addresses are read")
+    host = (urlsplit(url).hostname or "").lower()
+    if host.endswith(".onion"): raise ValueError("criminal (.onion) addresses are never opened")
+    if host == "news.google.com": raise ValueError("a Google News link does not lead straight to the article: open it, then paste the article's own address")
+    _, headers, body = request_checked(url, {"Accept": "text/html,application/xhtml+xml,text/plain;q=0.9"}, timeout=20, cap=REPORT_CAP, session=REPORT_HTTP, private=False, deadline=30)
+    ctype = str(headers.get("Content-Type", "")).lower()
+    if body[:5] == b"%PDF-" or (ctype and not any(t in ctype for t in ("text/html", "text/plain", "xhtml"))):
+        raise ValueError("this is not a web page (PDFs and other files are not read): copy the indicator table and paste it")
+    m = re.search(r"charset=([\w-]+)", ctype)
+    try: text = body.decode(m.group(1) if m else "utf-8", "replace")
+    except LookupError: text = body.decode("utf-8", "replace")
+    return text, "text/plain" in ctype
+
+def _read_report(url):
+    try:
+        page, plain = fetch_report(url)
+        return EX.from_text(page, url, urlsplit(url).hostname or "report") if plain else EX.from_html(page, url)
+    except HTTPFail as e:
+        return {"url": url, "error": f"the site answered HTTP {e.status} (some block automated readers): open it and paste the indicator table instead"}
+    except (PF.PrefError, ValueError) as e:
+        return {"url": url, "error": str(e)}
+    except Exception as e:
+        return {"url": url, "error": f"could not read it ({type(e).__name__})"}
+
+def extract_for(urls, text):
+    """Indicators out of up to six report pages and/or pasted text, merged into one table."""
+    with ThreadPoolExecutor(3) as pool:
+        docs = list(pool.map(_read_report, urls[:MAX_URLS]))
+    if text.strip(): docs.append(EX.from_text(text))
+    good = [d for d in docs if "error" not in d]
+    out = EX.merge(good)
+    kev = {c for i in IntelCtx().items() if i.get("sec") == "exploit" and i.get("kind") == "itw" for c in i.get("cves") or []}
+    for c in out["cves"]: c["kev"] = c["id"] in kev
+    out["docs"] = [{"url": d.get("url", ""), "title": d.get("title", ""), "n": len(d.get("rows", [])), "note": d.get("note", ""), "error": d.get("error", "")} for d in docs]
+    return out
+
 def ai_case(item):
     """A plain-English summary of one claim. Gemini is given ONLY public facts: the victim's name, group, country, sector, the description ransomware.live published, and the group's public profile.
     Never ransom notes, negotiations, indicators, Recorded Future data or anything typed by your team."""
@@ -2409,7 +2554,8 @@ def stix_bundle(P, q=""):
             if "KEV" in i["flags"]: v["x_secdash_kev"] = True
             if i["m"].get("epss") is not None: v["x_secdash_epss"] = i["m"]["epss"]
             if i["m"].get("cvss") is not None: v["x_secdash_cvss"] = i["m"]["cvss"]
-    refs = [{"source_name": i["src"][:60], "url": i["url"], "description": i["title"][:200]} for i in pool if i["url"]][:60]
+    cited = [(i["src"], i["url"], i["title"]) for i in pool] + [(a["src"], a["url"], a["title"]) for i in pool if i["sec"] == "exploit" for a in i["m"].get("also") or []]
+    refs = [{"source_name": s[:60], "url": u, "description": t[:200]} for s, u, t in cited if u][:60]
     objs += list(vul.values())
     objs.append({"type": "report", "spec_version": "2.1", "id": _sid("report", f"{q or 'focus'}|{day}"), "created": now, "modified": now, "created_by_ref": me,
                  "name": f"Secdash: {q}" if q else f"Secdash briefing {day}", "report_types": ["threat-report"], "published": now,
@@ -2458,7 +2604,8 @@ def to_csv(P):
     for sec, rows in (("exploit", P["exploits"]), ("news", P["news"]), ("repo", P["repos"])):
         for i in rows:
             tg = P["triage"].get(i["tk"], {})
-            w.writerow([cell(x) for x in [sec, i["kind"], i["title"], i["url"], i["src"], datetime.fromtimestamp(i["ts"], timezone.utc).strftime("%Y-%m-%d %H:%M"),
+            src = " + ".join([i["src"]] + [a["src"] for a in i["m"].get("also") or []]) if sec == "exploit" else i["src"]
+            w.writerow([cell(x) for x in [sec, i["kind"], i["title"], i["url"], src, datetime.fromtimestamp(i["ts"], timezone.utc).strftime("%Y-%m-%d %H:%M"),
                                          " ".join(i["cves"]), " ".join(i["flags"]), i.get("p", ""), "yes" if i["mine"] else "", tg.get("status", ""), tg.get("owner", ""), tg.get("note", ""), " ".join(i.get("tp", [])), i.get("tier", ""), "; ".join(i.get("why", []))]])
     return buf.getvalue()
 
@@ -2774,6 +2921,13 @@ class H(BaseHTTPRequestHandler):
             if cl and cl[0] != "cve": return self.out(400, '{"error":"The threat map takes a name or a CVE."}')
             try: return self.out(200, json.dumps(intel_for(cl[1] if cl else q)))
             except Exception: return self.out(502, '{"error":"The threat map could not be built right now."}')
+        if u.path == "/api/campaign":   # a campaign name or CVE -> CVEs, reports and indicators
+            if not self.authed(): return self.out(401, "{}")
+            q = re.sub(r"[\x00-\x1f\x7f]", " ", parse_qs(u.query).get("q", [""])[0]).strip()[:80]
+            if len(q) < 3: return self.out(400, '{"error":"Type at least 3 characters."}')
+            if not rate(CAMPAIGNRATE, self.ip(), 10): return self.out(429, '{"error":"Slow down: 10 traces per minute."}')
+            try: return self.out(200, json.dumps(campaign_for(q)))
+            except Exception: return self.out(502, '{"error":"The trace could not be built right now."}')
         if u.path == "/api/rf":   # Recorded Future: your alerts and the documents behind them. Absent (404) when no RF_API_KEY is set.
             if not RFC: return self.out(404, "not found", "text/plain")
             if not self.authed(): return self.out(401, "{}")
@@ -2804,7 +2958,11 @@ class H(BaseHTTPRequestHandler):
             iid = (parse_qs(u.query).get("id") or [""])[0][:20]
             it = next((i for i in (STATE["obj"] or {}).get("ransom", []) if i["id"] == iid), None)
             if not it: return self.out(404, '{"error":"That claim is no longer in the list."}')
-            try: return self.out(200, json.dumps(ransom_case(it)))
+            try:
+                c = ransom_case(it)
+                try: c["found"] = CR.case_sections(it, IntelCtx().items())   # what your own feeds hold about it; never allowed to break the case file
+                except Exception: c["found"] = []
+                return self.out(200, json.dumps(c))
             except Exception as e: return self.out(500, json.dumps({"error": "Could not build the case file: " + type(e).__name__}))
         if u.path == "/api/feeds":
             if not self.authed(): return self.out(401, "{}")
@@ -2910,6 +3068,22 @@ class H(BaseHTTPRequestHandler):
             if not isinstance(b, dict) or b.get("confirm") != "STOP": return self.out(400, '{"error":"Send {\"confirm\":\"STOP\"} to shut down."}')
             print(f"  shut-down requested from {self.ip()}", flush=True)
             return self.out(200, json.dumps({"ok": True, "mode": shut_down()}))
+        if self.path == "/api/extract":   # indicators out of report pages and pasted text
+            if not self.authed() or self.headers.get("X-Requested-With") != "secdash": return self.out(403, "{}")
+            if not rate(EXTRACTRATE, self.ip(), 10): return self.out(429, '{"error":"Slow down: 10 reads per minute."}')
+            try:
+                n = int(self.headers.get("Content-Length", 0) or 0)
+                if not 0 < n <= 600_000: return self.out(413, '{"error":"Paste at most about 500 KB at a time."}')
+                b = json.loads(self.rfile.read(n))
+                assert isinstance(b.get("urls", []), list) and isinstance(b.get("text", ""), str)
+                urls = list(dict.fromkeys(str(x).strip()[:500] for x in b.get("urls", []) if str(x).strip()))
+                text = b.get("text", "")
+            except Exception:
+                return self.out(400, '{"error":"bad request"}')
+            if not (urls or text.strip()): return self.out(400, '{"error":"Tick a report, paste an address, or paste text."}')
+            if len(urls) > MAX_URLS: return self.out(400, json.dumps({"error": f"At most {MAX_URLS} addresses at a time."}))
+            try: return self.out(200, json.dumps(extract_for(urls, text)))
+            except Exception as e: return self.out(500, json.dumps({"error": "Could not read them: " + type(e).__name__}))
         if self.path == "/api/refresh":
             if not self.authed() or self.headers.get("X-Requested-With") != "secdash": return self.out(403, "{}")
             for ev in KICK.values(): ev.set()

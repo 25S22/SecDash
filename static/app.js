@@ -305,7 +305,7 @@ function badges(i) {
   if (i.sec === "news") {
     const tp = i.tp || [];
     if (tp.includes("in")) h += pill("src", "INDIA");
-    if ((i.m.also || []).length) h += `<span class="pill arm" title="${esc("Also reported by " + i.m.also.map(a => a.src).join(", "))}">+${i.m.also.length} outlet${i.m.also.length > 1 ? "s" : ""}</span>`;
+    if ((i.m.also || []).length) h += `<span class="pill arm" title="${esc((i.sec === "exploit" ? "Also listed by " : "Also reported by ") + i.m.also.map(a => a.src).join(", "))}">+${i.m.also.length} ${i.sec === "exploit" ? "feed" : "outlet"}${i.m.also.length > 1 ? "s" : ""}</span>`;
     h += tp.filter(t => t !== "in").slice(0, 2).map(t => pill("arm", secLabel(t))).join("");
     if (i.hide) h += pill("src", "AI: HIDDEN");
     else if (i.sx === false) h += pill("src", "BACKGROUND");
@@ -343,7 +343,7 @@ function detailH(i) {
   const t = triage(i), st = t.status || "New";
   const sel = `<select data-tri="${esc(i.tk)}" class="st-${esc(st)}" aria-label="Triage status">${S.data.statuses.map(x => `<option${x === st ? " selected" : ""}>${esc(x)}</option>`).join("")}</select>`;
   const meta = [`<span>${esc(i.src)} · ${ago(i.ts)} ago</span>`, i.ai && i.ai.w ? `<span title="Gemini's note on this headline">AI: ${esc(i.ai.w)} · importance ${esc(i.ai.s)}</span>` : "", i.m.due ? `<span>patch by ${esc(i.m.due)}</span>` : "", i.m.verified ? "<span>verified</span>" : "", i.m.module ? `<span class="mono">${esc(i.m.module)}</span>` : ""].join("");
-  const also = (i.m.also || []).length ? `<div class="dmeta">Also reported by ${i.m.also.map(a => safe(a.url) ? `<a href="${esc(safe(a.url))}" target="_blank" rel="noopener noreferrer" title="${esc(a.title)}">${esc(a.src)}</a>` : esc(a.src)).join(" · ")}</div>` : "";
+  const also = (i.m.also || []).length ? `<div class="dmeta">${i.sec === "exploit" ? "Also listed by" : "Also reported by"} ${i.m.also.map(a => safe(a.url) ? `<a href="${esc(safe(a.url))}" target="_blank" rel="noopener noreferrer" title="${esc(a.title)}">${esc(a.src)}</a>` : esc(a.src)).join(" · ")}</div>` : "";
   const rcase = i.sec === "ransom" ? `${i.m.vdesc ? `<p>${esc(i.m.vdesc)}</p>` : ""}<div class="dmeta">${i.m.site ? `<span>site: ${esc(i.m.site)}</span>` : ""}${i.m.sector ? `<span>sector: ${esc(i.m.sector)}</span>` : ""}${i.m.info ? "<span>infostealer data exists</span>" : ""}${i.m.trackers ? `<span>seen by: ${esc(i.m.trackers.join(", "))}</span>` : ""}${sh(i.m.press) ? `<a href="${esc(sh(i.m.press))}" target="_blank" rel="noopener noreferrer">press report ↗</a>` : ""}${sh(i.m.plink) ? `<a href="${esc(sh(i.m.plink))}" target="_blank" rel="noopener noreferrer">ransomware.live ↗</a>` : ""}</div><div class="tri"><button class="btn" data-case="${esc(i.id)}">Open case file: summary and group profile</button></div>` : "";
   return `<div class="detail">${whyH(i)}<p>${esc(i.desc) || '<span class="mut">No description.</span>'}</p>${rcase}${also}<div class="dmeta">${meta}${chipsOf(i)}</div>
     <div class="tri">${sel}<button data-pin="${esc(i.tk)}">${t.pinned ? "📌 Pinned" : "📌 Pin"}</button><button data-note="${esc(i.tk)}">✎ Note</button>${t.owner ? `<span class="mut">${esc(t.owner)} · ${ago(t.ts)} ago</span>` : ""}</div>${t.note ? `<div class="tn">${esc(t.note)}</div>` : ""}${i.sec === "news" && mounted !== "search" ? nrH(i) : ""}${i.sec === "repo" ? vetH(i) : ""}</div>`;
@@ -354,7 +354,7 @@ function nmetaH(i) {
   const p = [`<b class="ns" title="Source grade ${esc(i.gr || "C")}">${esc(i.src)}</b>`, `<span>${ago(i.ts)} ago</span>`];
   if (tp.includes("in")) p.push('<span class="nk">India</span>');
   tp.filter(t => t !== "in").slice(0, 1).forEach(t => p.push(`<span class="nk">${esc(secLabel(t))}</span>`));
-  if (also) p.push(`<span class="nk" title="${esc("Also reported by " + i.m.also.map(a => a.src).join(", "))}">+${also} outlet${also > 1 ? "s" : ""}</span>`);
+  if (also) p.push(`<span class="nk" title="${esc((i.sec === "exploit" ? "Also listed by " : "Also reported by ") + i.m.also.map(a => a.src).join(", "))}">+${also} ${i.sec === "exploit" ? "feed" : "outlet"}${also > 1 ? "s" : ""}</span>`);
   if (i.skip) p.push('<span class="nwhy off" title="Older than the window Gemini scores, so it was never ranked">Not scored: older than Gemini\'s window</span>');
   else if (i.hide) p.push(`<span class="nwhy off" title="Gemini rated this as not worth the team\'s time">Held back${i.ai && i.ai.w ? ": " + esc(i.ai.w) : ""}${i.ai ? " · " + esc(i.ai.s) + "/100" : ""}</span>`);
   else if (i.tier !== "fyi" && i.why && i.why.length) p.push(`<span class="nwhy" title="${esc(i.why.join(" · "))}">${esc(i.why[0])}</span>`);
@@ -382,6 +382,24 @@ const repoRow = i => {
     badges: (i.new ? pill("new", "NEW") : "") + (i.mine ? pill("mine", "MY STACK") : "") + (m.today ? pill("up", "+" + fmt(m.today) + " " + m.window) : "") + (m.gained > 0 ? pill("up", "▲ +" + fmt(m.gained)) : "") + (m.per_day ? `<span class="mut">${esc(m.per_day)}/day</span>` : "") + (i.vet && i.vet.young ? pill("hot", "NEW REPO · " + i.vet.age + "d") : "") + (i.vet && i.vet.hype ? pill("arm", "HYPE?") : "") + (m.kinds || [i.kind]).map(k => tagH(k, k)).join("") });
 };
 const iocRow = i => itemH(i, { time: ago(i.ts), tag: tagH(i.kind, i.kind.toUpperCase()), title: `<span class="c-title mono" title="${esc(i.title)}">${esc(i.title)}<span class="sub"> — ${esc(i.desc)}</span></span>`, badges: badges(i) + `<span class="mut">${esc(i.src)}</span>` });
+const relLv = i => (i.m && i.m.rel) || 3;
+function joinDups(items) {
+  const seen = new Map(), out = [];
+  for (const i of items) {
+    let k = "";
+    if (i.sec === "exploit" && i.cves.length === 1) k = "x|" + i.kind + "|" + i.cves[0];
+    else if (i.sec === "news") {
+      const t = (i.m && i.m.via === "Google News" ? i.title.replace(/ - [^-]{2,40}$/, "") : i.title).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      if (t.length >= 20) k = "n|" + t.slice(0, 90);
+    }
+    const o = k && seen.get(k);
+    if (!o) { const c = k ? Object.assign({}, i, { m: Object.assign({}, i.m, { also: [...((i.m && i.m.also) || [])] }) }) : i; if (k) seen.set(k, c); out.push(c); continue; }
+    if (o.src === i.src) { if (i.sec === "exploit") out.push(i); continue; }
+    if (!o.m.also.some(x => x.src === i.src)) o.m.also.push({ src: i.src, url: i.url, title: i.title });
+    if (o.m.rel) o.m.rel = Math.max(o.m.rel, relLv(i));
+  }
+  return out;
+}
 const rows = (l, fn, e) => (l.length ? l.map(fn).join("") : `<div class="empty sm">${e}</div>`);
 const rowFor = i => (i.sec === "news" ? newsRow : i.sec === "repo" ? repoRow : ["ioc", "ransom", "breach"].includes(i.sec) ? iocRow : exploitRow)(i);
 const srt = l => [...l].sort((a, b) => ((triage(b).pinned ? 1 : 0) - (triage(a).pinned ? 1 : 0)) || (S.sort === "pri" ? (b.p || 0) - (a.p || 0) : 0) || b.ts - a.ts);
@@ -1065,10 +1083,10 @@ const Search = {
     if (full) {
       if (seGraph) seGraph.destroy();
       if (st.question) { el.innerHTML = `<div id="ssrc"></div><div id="sip"></div><div id="sai"></div>`; this.paint(); return; }
-      el.innerHTML = `<div id="ssrc"></div><div id="sip"></div><div id="sai"></div><div id="sintel"></div>
+      el.innerHTML = `<div id="ssrc"></div><div id="sip"></div><div id="sai"></div><div id="scamp"></div><div id="sintel"></div>
         <div class="panel"><div class="ph"><h2>Result graph</h2><span class="sub" id="sgs"></span><span class="grow"></span><button class="btn sm" data-act="se-shake" title="Kick every node and watch it settle">Shake</button><button class="btn sm" data-act="se-pin" title="Dragged nodes stay where you drop them">Pin: off</button><button class="btn sm" data-act="se-fit">Fit</button><button class="btn sm" data-act="se-layout">Re-layout</button></div>
         <div class="legend" id="se-leg"></div><div class="gwrap"><div class="gbox" id="se-g"></div><aside class="inspector" id="se-i"></aside></div></div>
-        <div class="panel"><div class="ph"><h2>Results</h2><span class="sub" id="src"></span></div><div class="chips" id="sch"></div><div id="sl"></div></div>`;
+        <div class="panel"><div class="ph"><h2>Results</h2><span class="sub" id="src"></span></div><div class="chips" id="sch"></div><div id="sloose"></div><div id="sl"></div></div>`;
       seGraph = Graph($("#se-g"), { select: n => { $("#se-i").innerHTML = inspectH(n); }, search: goSearch });
       $("#se-i").innerHTML = inspectH(null);
     }
@@ -1088,7 +1106,12 @@ const Search = {
     this.aiDraw();
     $("#sip").innerHTML = st.enrich ? enrichCard(st.enrich) : "";
     if ($("#sintel")) $("#sintel").innerHTML = st.intel ? IntelUI.panel(st.intel, st.imap) : "";
-    const all = [...st.items.values()], counts = {};
+    this.campDraw();
+    // results probably not about the search ("loose") stay out of the list, counts and graph until asked for; if there is nothing else, they are shown
+    const joined = joinDups([...st.items.values()]), nLoose = joined.filter(i => relLv(i) === 1).length;
+    const showLoose = st.loose != null ? st.loose : nLoose === joined.length;
+    const all = showLoose ? joined : joined.filter(i => relLv(i) > 1), counts = {};
+    $("#sloose").innerHTML = nLoose && nLoose < joined.length ? `<div class="loosebar"><span>${nLoose} loose match${nLoose === 1 ? "" : "es"} ${showLoose ? "shown at the bottom" : "hidden"}: the words appear, but it is probably not about “${esc(st.q)}”. Use "quotes" for a phrase and -word to leave something out.</span><button class="btn sm" data-act="se-loose" data-v="${showLoose ? "0" : "1"}">${showLoose ? "Hide them" : "Show them"}</button></div>` : "";
     all.forEach(i => { const t = typeOf(i); counts[t] = (counts[t] || 0) + 1; });
     const skip = new Set([st.q.toLowerCase(), ...st.q.toLowerCase().split(/\s+/)]);   // the search words would link to everything: leave them out of the graph
     const d = buildGraphData(all.filter(i => !S.mine || i.mine), { caps: SE_CAPS, minShare: 2, maxIso: 30, hidden: S.hidden.se, skip });
@@ -1101,10 +1124,20 @@ const Search = {
     const types = ORDER.filter(t => counts[t] && !ENTITY.has(t));
     $("#sch").innerHTML = [["all", "All", all.length], ...types.map(t => [t, TYPES[t][0], counts[t]])].map(([k, n, c]) => `<button data-stype="${k}" class="${st.type === k ? "on" : ""}">${esc(n)} <i>${c}</i></button>`).join("");
     S.offIds = st.ai && st.ai.off && st.ai.off.size ? st.ai.off : null;
-    const list = srt(all.filter(i => (st.type === "all" || typeOf(i) === st.type) && (!S.mine || i.mine) && !(st.ai && st.ai.hideOff && S.offIds && S.offIds.has(i.id)))).sort((a, b) => (b.p || 0) - (a.p || 0) || b.ts - a.ts);
+    const list = srt(all.filter(i => (st.type === "all" || typeOf(i) === st.type) && (!S.mine || i.mine) && !(st.ai && st.ai.hideOff && S.offIds && S.offIds.has(i.id)))).sort((a, b) => (!!triage(b).pinned - !!triage(a).pinned) || relLv(b) - relLv(a) || (b.p || 0) - (a.p || 0) || b.ts - a.ts);
     $("#src").textContent = `${list.length} items for “${st.q}”`;
     keepScroll(null, () => { $("#sl").innerHTML = rows(list.slice(0, S.maxRes), rowFor, st.loading ? "Searching…" : "No results.") + (list.length > S.maxRes ? `<button class="btn more" data-more="res">Show more (${list.length - S.maxRes})</button>` : ""); });
   },
+};
+Search.campDraw = function () {
+  const el = $("#scamp"), st = S.search;
+  if (!el || !st) return;
+  const h = CampaignUI.html(st);
+  if (h === el._h) return;   // only when this panel itself changed, so a result arriving never moves the cursor out of a box
+  const y = [".cp-tbl", ".cp-code"].map(s => { const x = $(s, el); return x ? x.scrollTop : 0; });
+  el.innerHTML = h; el._h = h;
+  [".cp-tbl", ".cp-code"].forEach((s, n) => { const x = $(s, el); if (x) x.scrollTop = y[n]; });
+  for (const [id, key] of [["#cp-urls", "urls"], ["#cp-text", "paste"]]) { const x = $(id, el); if (x && st.camp) x.value = st.camp[key]; }
 };
 Search.intelAct = function (d, t) {
   const st = S.search, m = st.imap, I = st.intel;
@@ -1121,7 +1154,7 @@ Search.intelAct = function (d, t) {
   else if (d.act === "im-hcopy" || d.act === "im-hdl") {
     const txt = IntelUI.hunt.text(I, m);
     if (d.act === "im-hcopy") { (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toastUndo && toastUndo("Copied the hunt text"), () => {}); return; }
-    const ext = m.hfmt === "stix" ? "json" : m.hfmt === "lists" ? "txt" : m.hfmt === "spl" ? "spl" : "kql";
+    const ext = m.hfmt === "stix" ? "json" : m.hfmt === "lists" ? "txt" : m.hfmt === "spl" ? "spl" : m.hfmt === "cql" ? "cql" : "kql";
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: "text/plain" })); a.download = "hunt-" + I.q.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 40) + "-" + (m.hfmt || "kql") + "." + ext; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     return;
   } else if (d.act === "im-copy") {
@@ -1662,6 +1695,7 @@ document.addEventListener("change", e => { if (e.target.id === "nsrc") { S.src =
 let dbqT = 0;
 document.addEventListener("input", e => {
   if (e.target.id === "pktext") S.pk.text = e.target.value;
+  if (e.target.id === "cp-urls" || e.target.id === "cp-text") CampaignUI.input(e.target, S.search);
   if (e.target.id === "pkdbq") { S.pk.db.q = e.target.value; clearTimeout(dbqT); dbqT = setTimeout(() => PkPage.dbSearch(), 300); }
   if (e.target.id === "gr-find") Gph.find(e.target.value, false);
   if (e.target.id === "flt") { S.q = e.target.value.trim().toLowerCase(); S.maxNews = 120; rerender(); if (mounted === "overview") Overview.graphSoon(true); }
@@ -1742,6 +1776,8 @@ document.addEventListener("click", e => {
   else if (d.act === "ov-shake") ovGraph && ovGraph.shake();
   else if (d.act === "se-shake") seGraph && seGraph.shake();
 else if (d.act && d.act.startsWith("im-") && S.search && S.search.imap) { Search.intelAct(d, t); }
+  else if (d.act && d.act.startsWith("cp-") && S.search) CampaignUI.act(d, t, S.search, () => Search.campDraw(), m => toastUndo(m, null));
+  else if (d.act === "se-loose" && S.search) { S.search.loose = d.v === "1"; Search.paint(); }
   else if (d.act === "ov-pin" || d.act === "se-pin") { const g = d.act === "ov-pin" ? ovGraph : seGraph; if (g) { const on = g.togglePin(); t.textContent = "Pin: " + (on ? "on" : "off"); t.classList.toggle("on", on); } }
   else if (d.act === "pk-csv") pkDownload();
   else if (d.act === "to-graph") { const g = $("#ov-graph"); if (g) g.scrollIntoView({ behavior: "smooth", block: "start" }); }
@@ -1812,6 +1848,7 @@ async function openCase(id) {
       <div class="cf-claim">This is a <b>claim</b> posted by a criminal group on its leak site, not a confirmed breach. Leak-site addresses are never shown or linked here.</div>
       ${c.desc ? `<p>${esc(c.desc)}</p>` : ""}<div class="dmeta">${c.ts ? `<span>${esc(ago(c.ts))} ago</span>` : ""}${c.site ? `<span>site: ${esc(c.site)}</span>` : ""}${c.infostealer ? "<span>infostealer data exists</span>" : ""}${sh(c.press) ? `<a href="${esc(sh(c.press))}" target="_blank" rel="noopener noreferrer">press report ↗</a>` : ""}${sh(c.plink) ? `<a href="${esc(sh(c.plink))}" target="_blank" rel="noopener noreferrer">ransomware.live ↗</a>` : ""}</div>
       <div class="tri">${c.ai ? '<button class="btn" data-act="case-ai">Summarise with AI</button>' : '<span class="mut">Add a Gemini key to get a plain-English summary here.</span>'}</div><div id="cf-ai" aria-live="polite"></div>
+      ${(c.found || []).length ? `<h3 class="cf-found">What your dashboard already has</h3>${c.found.map(cfSec).join("")}<div class="tri"><button class="btn sm" data-search="${esc(c.title)}">Search every source for this victim</button>${c.group ? `<button class="btn sm" data-search="${esc(c.group)} ransomware">Trace ${esc(c.group)}: CVEs and indicators</button>` : ""}</div><h3 class="cf-found">About the claim and the group</h3>` : ""}
       ${(c.sections || []).map(cfSec).join("")}${c.pro ? "" : '<p class="mut">With a ransomware.live PRO key (RANSOMWARE_LIVE_API_KEY) this also shows the group\'s indicators, ransom notes and negotiations.</p>'}`;
   } catch (e) { box.innerHTML = '<p class="warn">The case file could not load (is the server still up?).</p>'; }
 }

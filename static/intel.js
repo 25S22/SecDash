@@ -112,6 +112,17 @@
     if (hs.length) out.push(`| tstats ${t} from datamodel=Endpoint.Filesystem where Filesystem.file_hash IN (${list(hs, '"')}) by Filesystem.dest, Filesystem.file_name, Filesystem.file_hash`);
     return out.length ? `/* Splunk, assuming CIM-mapped data: change the datamodels if yours are named differently. Set the time range to the last 30 days. */\n` + out.join("\n\n") : "";
   }
+  /* CrowdStrike Falcon (LogScale CQL). in() takes a list of values and reads * as "anything", so a URL that itself holds * is left out of the command-line search. */
+  function cql(c) {
+    const out = [], q = a => a.map(x => `"${x}"`).join(", "), show = f => `| table([@timestamp, aid, ComputerName, ${f}], limit=1000)`;
+    const urls = c.urls.filter(u => !u.includes("*"));
+    if (c.ips.length) out.push(`// connections to listed addresses\n#event_simpleName=NetworkConnectIP4\n| in(field="RemoteAddressIP4", values=[${q(c.ips)}])\n${show("RemoteAddressIP4, RemotePort, ContextProcessId")}`);
+    if (c.hosts.length) out.push(`// DNS lookups of listed domains and their subdomains\n#event_simpleName=DnsRequest\n| in(field="DomainName", ignoreCase=true, values=[${q(c.hosts.flatMap(h => [h, "*." + h]))}])\n${show("DomainName, ContextProcessId")}`);
+    if (urls.length) out.push(`// processes started with a listed URL on their command line\n#event_simpleName=ProcessRollup2\n| in(field="CommandLine", ignoreCase=true, values=[${q(urls.map(u => `*${u}*`))}])\n${show("FileName, CommandLine, ParentBaseFileName")}`);
+    if (c.sha256.length) out.push(`// any event carrying a listed SHA-256\nin(field="SHA256HashData", values=[${q(c.sha256)}])\n${show("#event_simpleName, FileName, FilePath, CommandLine, SHA256HashData")}`);
+    if (c.md5.length) out.push(`// any event carrying a listed MD5\nin(field="MD5HashData", values=[${q(c.md5)}])\n${show("#event_simpleName, FileName, FilePath, CommandLine, MD5HashData")}`);
+    return out.length ? `// CrowdStrike Falcon, Advanced event search (CQL). Run each block on its own, with the time picker on the last 30 days.\n// Not tested against a live Falcon tenant: check the field names on a short time range first.\n\n` + out.join("\n\n") : "";
+  }
   function elastic(c) {
     const out = [];
     if (c.ips.length) out.push(`destination.ip : (${c.ips.map(x => `"${x}"`).join(" or ")})`);
@@ -143,7 +154,7 @@
     }
     return JSON.stringify({ type: "bundle", id: "bundle--" + uuid(), objects: objs }, null, 2);
   }
-  const FORMATS = { kql: ["Defender / Sentinel (KQL)", kql], spl: ["Splunk (CIM)", spl], elastic: ["Elastic (KQL)", elastic] };
+  const FORMATS = { kql: ["Defender / Sentinel (KQL)", kql], cql: ["CrowdStrike (CQL)", cql], spl: ["Splunk (CIM)", spl], elastic: ["Elastic (KQL)", elastic] };
   const CREDITS = [
     ["https://github.com/Bert-JanP/Hunting-Queries-Detection-Rules", "Bert-JanP: Hunting Queries & Detection Rules", "free KQL hunting queries for Defender and Sentinel; search it for the technique ids above (BSD-3)"],
     ["https://github.com/Bert-JanP/Open-Source-Threat-Intel-Feeds", "Bert-JanP: Open Source Threat Intel Feeds", "a maintained list of free feeds by type (IP, DNS, URL, hash, CVE) to add to your SIEM (BSD-3)"],
@@ -205,5 +216,5 @@
     const rows = iocRows(I, ui);
     return "indicator,defanged,type,label,source,confidence,first_seen,why_listed,hidden\n" + rows.map(r => [r.v, r.d, r.t, r.fam, r.src, r.c == null ? "" : r.c, day(r.first), r.ev, r.hide ? "hidden: " + r.why : ""].map(q).join(",")).join("\n");
   }
-  (typeof window !== "undefined" ? window : globalThis).IntelUI = { panel, csv, rows: iocRows, esc, hunt: { categorize, kql, spl, elastic, stix, text: huntText } };
+  (typeof window !== "undefined" ? window : globalThis).IntelUI = { panel, csv, rows: iocRows, esc, hunt: { categorize, kql, cql, spl, elastic, stix, text: huntText, formats: FORMATS } };
 })();

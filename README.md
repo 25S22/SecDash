@@ -44,6 +44,8 @@ No API key is needed to start. Keys add more (see `config_local.example.py`).
 | **Threat map** | ATT&CK techniques and indicators for a name or a CVE, with STIX export |
 | **Package check** | Upload a lock file and find known-malicious or vulnerable packages |
 | **Globe** | Security news by country |
+| **Campaign trace** | A campaign name or CVE -> linked CVEs, the reports about them, and one tickable table of indicators |
+| **Hunt queries** | CrowdStrike (CQL), Defender / Sentinel (KQL), Splunk, Elastic, STIX 2.1 and block lists |
 
 
 ## Screenshots
@@ -62,6 +64,7 @@ SecDash collects from public sources and links back to them. Each has its own te
 | [RansomLook](https://www.ransomlook.io) | claims | data CC BY 4.0 |
 | [Have I Been Pwned](https://haveibeenpwned.com) | public breach list | see site |
 | [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | exploited CVEs | public |
+| [ENISA EUVD](https://euvd.enisa.europa.eu) | exploited and critical CVEs | see site |
 | [abuse.ch](https://abuse.ch) | indicators | see site |
 | [MITRE ATT&CK](https://attack.mitre.org) | techniques | see [NOTICE](NOTICE.md) |
 | Publisher RSS feeds, Google News | headlines and links | publishers' terms |
@@ -72,6 +75,7 @@ SecDash collects from public sources and links back to them. Each has its own te
 - A leak-site claim is a criminal's claim, **not proof** that a company was breached.
 - No telemetry. A test fails if the code gains an address that has not been reviewed.
 - Names you watch or research are sent to the search sources listed above.
+- "Get indicators" opens only the article addresses you tick or type (https, public internet, web pages). It never opens an indicator.
 - Keep it on your own computer or network. If you expose it, set a long `SECDASH_CODE` and use HTTPS. See [SECURITY.md](SECURITY.md).
 
 ## Roadmap
